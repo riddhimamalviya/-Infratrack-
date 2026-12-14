@@ -205,14 +205,11 @@ npm run seed -- --force  # resets and re-seeds demo data
 
 ## 8. External Integrations Setup
 
-### A. Python FastAPI ML Service (`ML_SERVICE_URL`)
-InfraTrack does **not** include the ML model itself; it connects to your teammate's FastAPI service:
-1. Run the teammate's FastAPI server on `http://127.0.0.1:8000` (or set `ML_SERVICE_URL` in `backend/.env`).
-2. Required FastAPI endpoints:
-   - `GET /health` -> `{ "status": "ok" }`
-   - `POST /predict/delay-risk` -> accepts the feature payload (`project_id`, `planned_progress_pct`, `actual_progress_pct`, `schedule_deviation_days`, `delayed_activities`, `blocked_activities`, etc.) and returns `delay_risk_score`, `delay_probability`, `predicted_delay_days`, `risk_level`, `confidence_score`, `model_version`, `contributing_factors`, and `recommendations`.
-3. View the exact schema live at `GET /api/predictions/contract` or via **"View FastAPI Contract"** on the Delay-Risk page.
-4. When FastAPI is offline, the UI honestly displays **UNAVAILABLE** and never fabricates live predictions. Seeded sample predictions are clearly badged **`Demonstration Sample (ML Offline)`**.
+### A. Machine Learning (ML) Service
+
+InfraTrack integrates with a Python FastAPI-based ML service to predict infrastructure project delays and assess risk levels. The Node.js backend communicates with this service through REST APIs using the `ML_SERVICE_URL` environment variable.
+
+The ML service must be running and properly configured for live delay-risk predictions. If the service is unavailable, the application displays the prediction status as **UNAVAILABLE**.
 
 ### B. Google Gemini API
 1. Create a Gemini API key in Google AI Studio.
@@ -232,6 +229,9 @@ InfraTrack does **not** include the ML model itself; it connects to your teammat
 ---
 
 ## 9. Known Limitations
-- **Ephemeral In-Memory Fallback**: When `USE_IN_MEMORY_FALLBACK=true` is used without a local `mongod` service or Atlas `MONGO_URI`, data resets when the backend stops. Install MongoDB Community Server or configure MongoDB Atlas for persistent storage.
-- **External Services**: Live ML predictions require the teammate's FastAPI server; live Gemini narratives, Cloudinary cloud hosting, and Twilio WhatsApp/SMS delivery require valid API credentials in `backend/.env`.
-- **Bundle Size Note**: Vite production build outputs a single ~548 kB JS bundle (Chart.js + React); dynamic route code-splitting can be added later if needed.
+
+- **Database:** The in-memory database fallback is temporary. Data may reset when the backend stops. MongoDB or MongoDB Atlas is recommended for persistent storage.
+- **Machine Learning:** Live delay-risk predictions require the ML service and its trained model to be available.
+- **AI Reports:** Gemini-generated reports require a valid API key.
+- **Cloud Storage:** Cloud-based evidence storage requires Cloudinary credentials.
+- **Notifications:** WhatsApp and SMS delivery require valid Twilio configuration.
