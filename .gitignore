@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Environment variables
+.env
+backend/.env
+frontend/.env
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Uploads & generated local DBs
+backend/uploads/
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs & IDE
+*.log
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local environment backups and test cache
+.env.save
+backend/.env.save
+.pytest_cache/
+
+# Additional Python environments
+backend/.venv-wsl/
+backend/.venv312/
+
+# Local README backups
+README_local.md
+README_local_backup.md
+README_github.md
