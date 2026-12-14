@@ -1,120 +1,237 @@
-# InfraTrack – Infrastructure Project Progress Tracking System
+# InfraTrack — Infrastructure Project Progress Tracking System
 
-InfraTrack is an integrated, full-stack infrastructure monitoring platform combining **React + Vite + Tailwind + Recharts**, **FastAPI + SQLAlchemy**, **MySQL (`infratrack_db`)**, **Scikit-learn ML Delay Prediction**, **Google Gemini AI Reports**, **Site Evidence Verification**, **Twilio SMS/WhatsApp Alerts**, and a **Read-Only Public Transparency Portal**.
+InfraTrack is a full-stack web application built for monitoring public and private infrastructure projects. It manages planned and actual project activities, computes schedule deviations, visualizes progress with interactive charts, supports geotagged site evidence uploads and manager approvals, integrates with an external Python FastAPI ML delay-risk service, generates AI-assisted status reports via Gemini, dispatches alerts via Twilio/WhatsApp, and provides a restricted Public Transparency Dashboard.
 
 ---
 
-## Project Architecture
+## 1. Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| **Frontend** | React.js (v18), Vite, HTML5, CSS3, JavaScript, React Router v6, Axios, Chart.js (`react-chartjs-2`), Lucide Icons |
+| **Backend** | Node.js, Express.js (MVC architecture), REST APIs, JWT (`jsonwebtoken`), `bcryptjs`, `multer`, `helmet`, `cors`, `express-rate-limit` |
+| **Database** | MongoDB, Mongoose ODM (8 schemas with ObjectId relationships, validation, timestamps, and indexes) |
+| **External Integrations** | Cloudinary (evidence image hosting), Google Gemini API (narratives & reports), Twilio (WhatsApp/SMS alerts), External Python FastAPI ML service (delay-risk prediction interface) |
+
+---
+
+## 2. Folder Structure
 
 ```text
 InfraTrack/
-├── frontend/                 # React.js + Vite + Tailwind CSS + Recharts + Axios
-├── backend/
-│   ├── app/
-│   │   ├── auth/             # JWT authentication, bcrypt hashing, RBAC, audit logs
-│   │   ├── database/         # SQLAlchemy engine, MySQL auto-init & demo seeder
-│   │   ├── ml/               # Scikit-learn training pipeline, Joblib artifacts, predictor
-│   │   ├── models/           # 11 normalized ORM models
-│   │   ├── routes/           # Modular FastAPI REST routers
-│   │   ├── schemas/          # Pydantic v2 validation schemas
-│   │   ├── services/         # Progress KPIs, Gemini LLM service, Twilio/Simulation alerts
-│   │   └── main.py           # FastAPI application entrypoint
-│   ├── tests/                # End-to-end pytest integration suite
-│   ├── uploads/              # Uploaded site evidence photographs
-│   ├── requirements.txt
-│   └── .env.example
-├── database/
-│   ├── schema.sql            # MySQL Workbench / phpMyAdmin compatible DDL (11 tables)
-│   └── seed.sql              # Clearly labeled demonstration records
-└── ml_dataset/
-    ├── generate_dataset.py   # Leak-free synthetic demonstration dataset generator
-    └── training_data.csv     # 1,800-row structured training dataset
+  backend/
+    config/         # env.js, db.js (MongoDB + dev fallback), cloudinary.js
+    controllers/    # auth, project, activity, progress, dashboard, evidence, prediction, report, alert, public
+    middleware/     # authMiddleware (JWT), roleMiddleware (RBAC), errorMiddleware, uploadMiddleware (Multer)
+    models/         # User, Project, Activity, ProgressUpdate, Evidence, Prediction, Report, Alert
+    routes/         # Express REST API routes + /api/health
+    services/       # deviationService, cloudinaryService, geminiService, notificationService, mlService, seedService
+    uploads/        # Local fallback folder when Cloudinary credentials are not set
+    utils/          # ApiError, asyncHandler, jwt, seed.js
+    app.js
+    server.js
+    .env.example
+  frontend/
+    src/
+      api/          # Axios instance with JWT interceptor and error extractor
+      components/   # Layout (sidebar/topbar), ProtectedRoute, StatusBadge, ProgressBar
+      context/      # AuthContext (JWT session, login, register, logout, role helper)
+      pages/        # 13 pages covering auth, dashboard, projects, activities, progress, evidence, ML, reports, alerts, public portal
+      styles/       # Responsive CSS design system
+      utils/        # Chart.js setup and date/currency formatters
+    vite.config.js
+    .env.example
+  .gitignore
+  README.md
 ```
 
 ---
 
-## Prerequisites
+## 3. Installation & Setup
 
-1. **Python 3.10+** (tested on Python 3.14)
-2. **Node.js 18+ and npm** (for the React + Vite frontend)
-3. **MySQL 8.0+** (or MariaDB 10.6+ via XAMPP / MySQL Workbench / phpMyAdmin)
+### Prerequisites
+- **Node.js** v18+ (tested on Node v26.13.1 / npm 11.20.0)
+- **MongoDB** Community Server or MongoDB Atlas URI *(for local classroom demos without MongoDB installed, `USE_IN_MEMORY_FALLBACK=true` starts a real local `mongodb-memory-server` automatically)*
 
----
-
-## 1. Configure MySQL Database (`infratrack_db`)
-
-### Option A: Using MySQL Workbench / phpMyAdmin / MySQL CLI
-1. Start your MySQL server.
-2. Execute `database/schema.sql` to create `infratrack_db` and all 11 tables (`users`, `projects`, `project_members`, `activities`, `milestones`, `progress_updates`, `evidence`, `ml_predictions`, `project_reports`, `notifications`, `audit_logs`).
-3. (Optional) Execute `database/seed.sql` to load sample demonstration accounts and projects.
-
-### Option B: Automatic Initialization via Backend
-If MySQL is running and credentials are configured in `backend/.env`, running the backend or `python -m app.database.init_db` automatically creates `infratrack_db`, initializes all tables, and seeds demonstration data if empty.
-
----
-
-## 2. Backend & ML Setup
-
-```powershell
+### Step 1: Backend Setup
+```bash
 cd backend
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-copy .env.example .env
+cp .env.example .env
+npm install
 ```
+*(On Windows PowerShell if `npm.ps1` execution policy is restricted, run `npm.cmd install`.)*
 
-Edit `backend/.env`:
-- Set `DATABASE_URL=mysql+pymysql://<user>:<password>@localhost:3306/infratrack_db`
-- Set `JWT_SECRET_KEY` to a secure random string
-- Set `GEMINI_API_KEY=<your-google-gemini-api-key>` (for live Gemini narratives; if omitted, the backend uses a clearly labeled deterministic grounded summary)
-- Optionally set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, `TWILIO_WHATSAPP_FROM` (if omitted, alerts log in clearly labeled `SIMULATION` mode)
-
-### Train the Machine Learning Model
-```powershell
-# (Optional) Regenerate demonstration training dataset
-python ..\ml_dataset\generate_dataset.py
-
-# Train & compare classifiers/regressors and save Joblib artifacts
-python -m app.ml.train_model
+### Step 2: Frontend Setup
+```bash
+cd frontend
+cp .env.example .env
+npm install
 ```
-This compares `RandomForest`, `GradientBoosting`, and linear baselines on an 80/20 stratified holdout split, logs MAE, RMSE, R², Accuracy, Precision, Recall, and F1, and saves `backend/app/ml/artifacts/delay_model.joblib`.
-
-> **ML Data & Leakage Disclosure:** The included `ml_dataset/training_data.csv` consists of synthetic demonstration records generated strictly with prediction-time observable features (no future target leakage). Metrics shown in the UI reflect holdout validation on demonstration data.
-
-### Initialize DB & Start FastAPI Backend
-```powershell
-python -m app.database.init_db
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-```
-Interactive Swagger API docs: `http://localhost:8000/docs`
 
 ---
 
-## 3. Frontend Setup (React + Vite + Tailwind)
+## 4. MongoDB Configuration & Environment Variables
 
-```powershell
+### `backend/.env`
+```env
+NODE_ENV=development
+PORT=5000
+CLIENT_URL=http://localhost:5173
+
+# MongoDB (Point to local MongoDB Community Server or MongoDB Atlas)
+MONGO_URI=mongodb://127.0.0.1:27017/infratrack
+USE_IN_MEMORY_FALLBACK=false
+AUTO_SEED_EMPTY_DB=true
+
+# JWT Authentication
+JWT_SECRET=replace_with_strong_random_secret_key
+JWT_EXPIRES_IN=7d
+
+# Cloudinary (Evidence Image Uploads)
+CLOUDINARY_CLOUD_NAME=
+CLOUDINARY_API_KEY=
+CLOUDINARY_API_SECRET=
+CLOUDINARY_FOLDER=infratrack/evidence
+
+# Google Gemini API (Explanations & Reports)
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-2.5-flash
+
+# Twilio / WhatsApp Notifications
+TWILIO_ACCOUNT_SID=
+TWILIO_AUTH_TOKEN=
+TWILIO_WHATSAPP_FROM=whatsapp:+14155238886
+TWILIO_SMS_FROM=
+TWILIO_DEFAULT_ALERT_TO=
+
+# External Python FastAPI ML Microservice
+ML_SERVICE_URL=http://127.0.0.1:8000
+ML_SERVICE_API_KEY=
+ML_SERVICE_TIMEOUT_MS=8000
+ML_FALLBACK_ENABLED=false
+```
+
+### `frontend/.env`
+```env
+VITE_API_URL=http://localhost:5000/api
+```
+
+---
+
+## 5. Commands to Start the Application
+
+### Start Backend (Terminal 1)
+```bash
+cd backend
+npm run dev
+# or for production mode:
+npm start
+```
+Backend runs at `http://localhost:5000` (Health check: `http://localhost:5000/api/health`).
+
+### Start Frontend (Terminal 2)
+```bash
 cd frontend
-npm install
 npm run dev
 ```
-Open `http://localhost:5173` in your browser.
+Frontend runs at `http://localhost:5173`.
 
-### Demonstration Login Accounts
-All seeded demonstration accounts use password **`InfraTrack@123`**:
-- **Admin:** `admin@infratrack.gov.in`
-- **Project Manager:** `pm.priya@infratrack.gov.in`
-- **Site Engineer:** `eng.arjun@infratrack.gov.in`
-- **Public Viewer:** `viewer@infratrack.gov.in`
-
-Public Transparency Portal (no login required): `http://localhost:5173/public`
+### Optional Manual Re-Seed (when using persistent MongoDB)
+```bash
+cd backend
+npm run seed          # seeds only if database is empty
+npm run seed -- --force  # resets and re-seeds demo data
+```
 
 ---
 
-## 4. Testing the Application
+## 6. Demo Account Credentials
 
-Run automated backend + ML end-to-end integration tests:
-```powershell
-cd backend
-pytest -v
-```
-This tests user registration, login, project creation with auto-generated `INFRA-xxx` codes, RBAC enforcement, activity/milestone creation, progress history tracking, ML delay prediction, report generation, site evidence upload/approval, notifications, and sanitized public portal responses.
+| Role | Email | Password | Permissions |
+|---|---|---|---|
+| **Admin** | `admin@infratrack.io` | `Admin@123` | Full system access across all projects, approvals, reports, alerts |
+| **Project Manager** | `pm@infratrack.io` | `Manager@123` | Create/edit/delete projects & activities, approve/reject evidence, trigger ML, generate reports, manage alerts |
+| **Site Engineer** | `engineer@infratrack.io` | `Engineer@123` | View projects, manage activities, submit field progress updates, upload site evidence |
+| **Public Viewer** | `public@infratrack.io` | `Public@123` | Read-only access restricted strictly to projects marked `isPublic: true` |
+
+*(The login page also provides one-click Demo Account Fill buttons.)*
+
+---
+
+## 7. REST API Endpoints
+
+### Health & Auth
+- `GET /api/health` — Backend, MongoDB, and integration readiness status
+- `POST /api/auth/register` — Register user (hashes password with bcrypt; blocks self-assignment of `Admin`)
+- `POST /api/auth/login` — Authenticate and receive JWT token
+- `GET /api/auth/me` — Current authenticated user profile (`Bearer` token)
+- `GET /api/auth/users` — List active team users (`Admin`, `Project Manager`, `Site Engineer`)
+
+### Projects & Dashboard
+- `GET /api/dashboard` — Aggregated KPI stats, Chart.js series, recent updates & alerts
+- `GET /api/projects` — List projects (filtered by role; `Public Viewer` only sees `isPublic: true`)
+- `POST /api/projects` — Create project (`Admin`, `Project Manager`)
+- `GET /api/projects/:id` — Project details + activities + recent updates + latest prediction (`403` if private & `Public Viewer`)
+- `PUT /api/projects/:id` — Update project (`Admin`, `Project Manager`)
+- `DELETE /api/projects/:id` — Delete project and cascaded records (`Admin`, `Project Manager`)
+
+### Activities & Progress Updates
+- `GET /api/activities` — List activities/milestones (supports `projectId`, `status`, `isMilestone`)
+- `POST /api/activities` — Create activity & recalculate project progress/deviation (`Admin`, `Project Manager`, `Site Engineer`)
+- `PUT /api/activities/:id` — Update activity & trigger completion/deviation alerts
+- `DELETE /api/activities/:id` — Delete activity (`Admin`, `Project Manager`)
+- `GET /api/progress` — Chronological progress history (`ProgressUpdate` collection)
+- `POST /api/progress` — Submit site progress update, recalculate activity & project metrics, auto-trigger deviation or completion alerts (`Admin`, `Project Manager`, `Site Engineer`)
+
+### Evidence, Predictions, Reports & Alerts
+- `GET /api/evidence` — List evidence (`Public Viewer` sees only `Approved` evidence on public projects)
+- `POST /api/evidence` — Multipart image upload (`image`) or external URL (`Admin`, `Project Manager`, `Site Engineer`)
+- `PATCH /api/evidence/:id/verify` — Approve (`Approved`) or Reject (`Rejected`) evidence (`Admin`, `Project Manager`)
+- `GET /api/predictions` — List saved predictions
+- `GET /api/predictions/ml-info` — Check FastAPI ML health & view JSON integration contract
+- `POST /api/predictions/trigger` — Query external FastAPI ML service and save result + Gemini explanation (`503` if ML service is offline)
+- `POST /api/predictions/external` — Direct endpoint for the ML service to push predictions into MongoDB (`Admin`, `Project Manager`)
+- `GET /api/reports` — List saved reports
+- `POST /api/reports/generate` — Generate report via Gemini API (or structured template fallback when key missing)
+- `GET /api/alerts` — List alerts (filtered to public projects for `Public Viewer`)
+- `POST /api/alerts` — Create & dispatch alert (in-app + optional Twilio WhatsApp/SMS) (`Admin`, `Project Manager`)
+- `PATCH /api/alerts/:id/status` — Mark alert `Acknowledged` or `Resolved`
+
+### Restricted Public Transparency Portal (No Login Required)
+- `GET /api/public/dashboard` — Sanitized public projects (`isPublic: true`), milestones, `Approved` evidence, and public digest reports
+- `GET /api/public/projects/:id` — Public project details (`404` for private projects)
+
+---
+
+## 8. External Integrations Setup
+
+### A. Python FastAPI ML Service (`ML_SERVICE_URL`)
+InfraTrack does **not** include the ML model itself; it connects to your teammate's FastAPI service:
+1. Run the teammate's FastAPI server on `http://127.0.0.1:8000` (or set `ML_SERVICE_URL` in `backend/.env`).
+2. Required FastAPI endpoints:
+   - `GET /health` -> `{ "status": "ok" }`
+   - `POST /predict/delay-risk` -> accepts the feature payload (`project_id`, `planned_progress_pct`, `actual_progress_pct`, `schedule_deviation_days`, `delayed_activities`, `blocked_activities`, etc.) and returns `delay_risk_score`, `delay_probability`, `predicted_delay_days`, `risk_level`, `confidence_score`, `model_version`, `contributing_factors`, and `recommendations`.
+3. View the exact schema live at `GET /api/predictions/contract` or via **"View FastAPI Contract"** on the Delay-Risk page.
+4. When FastAPI is offline, the UI honestly displays **UNAVAILABLE** and never fabricates live predictions. Seeded sample predictions are clearly badged **`Demonstration Sample (ML Offline)`**.
+
+### B. Google Gemini API
+1. Create a Gemini API key in Google AI Studio.
+2. Set `GEMINI_API_KEY` in `backend/.env` (never in `frontend/`).
+3. Restart the backend. Reports and prediction explanations will automatically switch from `structured-template` to `gemini-api`.
+
+### C. Cloudinary (Site Evidence Storage)
+1. Create a free Cloudinary account and copy Cloud Name, API Key, and API Secret.
+2. Set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` in `backend/.env`.
+3. When left blank, uploaded images are stored locally in `backend/uploads/` and served at `/uploads/<filename>`.
+
+### D. Twilio (WhatsApp & SMS Alerts)
+1. Create a Twilio account and enable the Twilio WhatsApp Sandbox (or verified SMS number).
+2. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM`, and `TWILIO_SMS_FROM` in `backend/.env`.
+3. When unconfigured, alerts are saved in MongoDB and delivery logs honestly record `not-sent-unconfigured`.
+
+---
+
+## 9. Known Limitations
+- **Ephemeral In-Memory Fallback**: When `USE_IN_MEMORY_FALLBACK=true` is used without a local `mongod` service or Atlas `MONGO_URI`, data resets when the backend stops. Install MongoDB Community Server or configure MongoDB Atlas for persistent storage.
+- **External Services**: Live ML predictions require the teammate's FastAPI server; live Gemini narratives, Cloudinary cloud hosting, and Twilio WhatsApp/SMS delivery require valid API credentials in `backend/.env`.
+- **Bundle Size Note**: Vite production build outputs a single ~548 kB JS bundle (Chart.js + React); dynamic route code-splitting can be added later if needed.
