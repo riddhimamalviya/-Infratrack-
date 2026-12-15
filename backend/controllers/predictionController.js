@@ -1,19 +1,46 @@
+
 const Prediction = require('../models/Prediction');
 const Project = require('../models/Project');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
+
 const {
   getMlContractSpec,
   checkMlServiceHealth,
   requestDelayPrediction,
 } = require('../services/mlService');
+
 const {
   generatePredictionExplanation,
   isGeminiConfigured,
 } = require('../services/geminiService');
+
 const { createAndDispatchAlert } = require('../services/notificationService');
 
+// Convert ML contributing factors into the format required by MongoDB
+const normalizeContributingFactors = (factors = []) => {
+  if (!Array.isArray(factors)) {
+    return [];
+  }
 
+  return factors.map((item) => {
+    if (typeof item === 'string') {
+      return {
+        factor: item,
+        impact: 0,
+        detail: item,
+      };
+    }
+
+    return {
+      factor: String(item?.factor || 'Unspecified factor'),
+      impact: Number(item?.impact) || 0,
+      detail: item?.detail || '',
+    };
+  });
+};
+
+// Get predictions
 const getPredictions = asyncHandler(async (req, res) => {
   const { projectId, riskLevel } = req.query;
   const filter = {};
@@ -27,12 +54,12 @@ const getPredictions = asyncHandler(async (req, res) => {
       req.user.role === 'Public Viewer'
         ? { isPublic: true }
         : {
-          $or: [
-            { createdBy: req.user._id },
-            { manager: req.user._id },
-            { assignedEngineers: req.user._id },
-          ],
-        };
+            $or: [
+              { createdBy: req.user._id },
+              { manager: req.user._id },
+              { assignedEngineers: req.user._id },
+            ],
+          };
 
     const allowedProjectIds = await Project.find(projectAccessFilter)
       .distinct('_id');
@@ -70,21 +97,27 @@ const getPredictions = asyncHandler(async (req, res) => {
   });
 });
 
-
+// Generate ML prediction
 const triggerPrediction = asyncHandler(async (req, res) => {
   const { projectId, activityId } = req.body;
+
   const project = await Project.findById(projectId);
+
   if (!project) {
     throw new ApiError(404, 'Project not found.');
   }
 
+  // Request prediction from Python FastAPI ML service
   const mlResult = await requestDelayPrediction(project);
+
+  // Generate AI explanation using Gemini or fallback
   const { explanation, engine } = await generatePredictionExplanation({
     project,
     predictionData: mlResult,
-    activities: mlResult.activities,
+    activities: mlResult.activities || [],
   });
 
+  // Save prediction in MongoDB
   const prediction = await Prediction.create({
     project: project._id,
     activity: activityId || null,
@@ -95,19 +128,26 @@ const triggerPrediction = asyncHandler(async (req, res) => {
     predictedDelayDays: mlResult.predictedDelayDays,
     riskLevel: mlResult.riskLevel,
     confidenceScore: mlResult.confidenceScore,
-    contributingFactors: mlResult.contributingFactors,
+
+    // Convert strings into the required MongoDB object format
+    contributingFactors: normalizeContributingFactors(
+      mlResult.contributingFactors
+    ),
+
     inputSnapshot: mlResult.inputSnapshot,
     llmExplanation: explanation,
-    recommendations: mlResult.recommendations,
+    recommendations: mlResult.recommendations || [],
     requestedBy: req.user._id,
     predictedAt: new Date(),
   });
 
+  // Send alert for high-risk predictions
   if (['High', 'Critical'].includes(prediction.riskLevel)) {
     await createAndDispatchAlert({
       project,
       alertType: 'Delay Risk',
-      severity: prediction.riskLevel === 'Critical' ? 'Critical' : 'High',
+      severity:
+        prediction.riskLevel === 'Critical' ? 'Critical' : 'High',
       title: `${prediction.riskLevel} Delay Risk (${prediction.delayRiskScore}/100) — ${project.title}`,
       message: `Projected ${prediction.predictedDelayDays} days delay (${prediction.source}). ${explanation.slice(0, 180)}`,
       targetRoles: ['Admin', 'Project Manager'],
@@ -117,7 +157,10 @@ const triggerPrediction = asyncHandler(async (req, res) => {
   }
 
   const populated = await Prediction.findById(prediction._id)
-    .populate('project', 'title projectCode status overallProgress plannedProgress scheduleDeviationDays')
+    .populate(
+      'project',
+      'title projectCode status overallProgress plannedProgress scheduleDeviationDays'
+    )
     .populate('requestedBy', 'name role');
 
   res.status(201).json({
@@ -127,7 +170,7 @@ const triggerPrediction = asyncHandler(async (req, res) => {
   });
 });
 
-// Direct ingestion endpoint for teammate's external FastAPI service to push predictions
+// Direct ingestion endpoint for external FastAPI predictions
 const storeExternalPrediction = asyncHandler(async (req, res) => {
   const {
     projectId,
@@ -144,6 +187,7 @@ const storeExternalPrediction = asyncHandler(async (req, res) => {
   } = req.body;
 
   const project = await Project.findById(projectId);
+
   if (!project) {
     throw new ApiError(404, 'Project not found.');
   }
@@ -158,15 +202,24 @@ const storeExternalPrediction = asyncHandler(async (req, res) => {
     predictedDelayDays: predictedDelayDays || 0,
     riskLevel,
     confidenceScore: confidenceScore ?? 0.8,
-    contributingFactors: contributingFactors || [],
+
+    // Normalize incoming contributing factors
+    contributingFactors: normalizeContributingFactors(
+      contributingFactors
+    ),
+
     recommendations: recommendations || [],
     inputSnapshot: inputSnapshot || {},
     requestedBy: req.user?._id || null,
   });
 
-  res.status(201).json({ success: true, prediction });
+  res.status(201).json({
+    success: true,
+    prediction,
+  });
 });
 
+// Get ML service integration information
 const getMlIntegrationInfo = asyncHandler(async (_req, res) => {
   const [health, contract] = await Promise.all([
     checkMlServiceHealth(),
