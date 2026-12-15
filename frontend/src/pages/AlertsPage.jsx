@@ -84,9 +84,9 @@ export default function AlertsPage() {
     <div>
       <div className="page-header">
         <div>
-          <h1 className="page-title">Alerts &amp; WhatsApp / SMS Notifications</h1>
+          <h1 className="page-title">Alerts &amp; Notifications</h1>
           <p className="page-subtitle">
-            Automated deviation, completion, milestone, and delay-risk alerts stored in MongoDB with Twilio delivery logs.
+            Receive timely notifications about project delays, important milestones, progress updates, and completion.
           </p>
         </div>
         {hasRole('Admin', 'Project Manager') && (

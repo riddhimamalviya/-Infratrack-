@@ -71,9 +71,9 @@ export default function ReportsPage() {
     <div>
       <div className="page-header">
         <div>
-          <h1 className="page-title">Project Status Reports (Gemini &amp; Structured)</h1>
+          <h1 className="page-title">Project Status Reports</h1>
           <p className="page-subtitle">
-            Generate executive, deviation, delay-risk, and public transparency reports from live MongoDB records.
+            Generate clear reports on project progress, delays, performance, and overall development.
           </p>
         </div>
         {selectedReport && (
