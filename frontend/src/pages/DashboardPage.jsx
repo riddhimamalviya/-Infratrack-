@@ -19,7 +19,7 @@ import apiClient, { extractErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import StatusBadge from '../components/StatusBadge';
 import ProgressBar from '../components/ProgressBar';
-import { formatCurrency, formatDate } from '../utils/formatters';
+import { formatCurrency, formatDate, formatIndianCurrency } from '../utils/formatters';
 
 export default function DashboardPage() {
   const { user, hasRole } = useAuth();
@@ -511,7 +511,8 @@ export default function DashboardPage() {
             <strong>Project Budget Overview</strong>
             <p>
               Total recorded spending:{' '}
-              <strong>{formatCurrency(stats.totalBudgetSpent ?? 0)}</strong>
+              <strong>{formatIndianCurrency(stats.totalBudgetSpent ?? 0)}</strong>{' '}
+              ({formatCurrency(stats.totalBudgetSpent ?? 0)})
             </p>
           </div>
         </div>

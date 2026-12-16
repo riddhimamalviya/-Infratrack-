@@ -15,6 +15,7 @@ export default function DelayRiskPage() {
   const [predictions, setPredictions] = useState([]);
   const [mlInfo, setMlInfo] = useState(null);
   const [selectedProjectId, setSelectedProjectId] = useState('');
+  const [historyFilterProjectId, setHistoryFilterProjectId] = useState('All');
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState('');
@@ -126,6 +127,11 @@ export default function DelayRiskPage() {
         return '#059669';
     }
   };
+
+  const filteredPredictions =
+    historyFilterProjectId === 'All'
+      ? predictions
+      : predictions.filter((p) => p.project?._id === historyFilterProjectId);
 
   return (
     <div>
@@ -244,21 +250,35 @@ export default function DelayRiskPage() {
       <div className="card">
         <div className="card-header">
           <h3 className="card-title">
-            Risk Assessment History ({predictions.length})
+            Risk Assessment History ({filteredPredictions.length})
           </h3>
+          <select
+            className="form-select"
+            style={{ width: 'auto', minWidth: 200 }}
+            value={historyFilterProjectId}
+            onChange={(e) => setHistoryFilterProjectId(e.target.value)}
+            aria-label="Filter predictions by project"
+          >
+            <option value="All">All Projects</option>
+            {projects.map((p) => (
+              <option key={p._id} value={p._id}>
+                {p.projectCode} — {p.title}
+              </option>
+            ))}
+          </select>
         </div>
 
         {loading ? (
           <div className="loading-box">
             Loading assessments...
           </div>
-        ) : predictions.length === 0 ? (
+        ) : filteredPredictions.length === 0 ? (
           <div className="empty-state">
             No risk assessments generated yet.
           </div>
         ) : (
           <div style={{ display: 'grid', gap: 20 }}>
-            {predictions.map((pred) => (
+            {filteredPredictions.map((pred) => (
               <div
                 key={pred._id}
                 style={{

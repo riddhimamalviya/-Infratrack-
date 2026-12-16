@@ -5,9 +5,14 @@ const ALERT_TYPES = [
   'Delay Risk',
   'Activity Completed',
   'Milestone Reached',
+  'Milestone Approaching',
+  'Milestone Missed',
+  'Deadline Approaching',
+  'Progress Update',
+  'Project Completed',
+  'Report Available',
   'Evidence Pending',
   'Budget Overrun',
-  'Milestone Missed',
   'System',
 ];
 const ALERT_SEVERITIES = ['Info', 'Warning', 'High', 'Critical'];
@@ -15,7 +20,7 @@ const ALERT_STATUSES = ['Unread', 'Acknowledged', 'Resolved'];
 
 const deliveryLogSchema = new mongoose.Schema(
   {
-    channel: { type: String, enum: ['inApp', 'whatsapp', 'sms'], required: true },
+    channel: { type: String, enum: ['inApp'], default: 'inApp', required: true },
     status: { type: String, required: true },
     recipient: { type: String, default: '' },
     sidOrDetail: { type: String, default: '' },
@@ -57,6 +62,11 @@ const alertSchema = new mongoose.Schema(
       required: [true, 'Alert message is required'],
       trim: true,
     },
+    eventKey: {
+      type: String,
+      default: '',
+      index: true,
+    },
     targetRoles: [
       {
         type: String,
@@ -88,8 +98,6 @@ const alertSchema = new mongoose.Schema(
     },
     notificationChannels: {
       inApp: { type: Boolean, default: true },
-      whatsapp: { type: Boolean, default: false },
-      sms: { type: Boolean, default: false },
     },
     deliveryLog: [deliveryLogSchema],
   },
@@ -97,6 +105,7 @@ const alertSchema = new mongoose.Schema(
 );
 
 alertSchema.index({ project: 1, status: 1, createdAt: -1 });
+alertSchema.index({ project: 1, eventKey: 1 });
 alertSchema.index({ severity: 1, status: 1 });
 alertSchema.index({ recipientUser: 1, status: 1 });
 

@@ -43,3 +43,7 @@ backend/.venv312/
 README_local.md
 README_local_backup.md
 README_github.md
+
+# Backend dependencies
+backend/node_modules/
+node_modules/

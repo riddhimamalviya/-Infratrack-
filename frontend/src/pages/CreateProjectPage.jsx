@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Save } from 'lucide-react';
 import apiClient, { extractErrorMessage } from '../api/client';
+import { formatIndianNumber, parseIndianNumberString } from '../utils/formatters';
 
 export default function CreateProjectPage() {
   const navigate = useNavigate();
@@ -20,7 +21,7 @@ export default function CreateProjectPage() {
     contractorName: '',
     contractorContact: '',
     budgetPlanned: '',
-    budgetSpent: 0,
+    budgetSpent: '0',
     plannedStartDate: '',
     plannedEndDate: '',
     status: 'Planned',
@@ -53,6 +54,35 @@ export default function CreateProjectPage() {
     }));
   };
 
+  const handleBudgetChange = (e) => {
+    const input = e.target;
+    const { name, value, selectionStart } = input;
+    const rawBeforeCursor = value.slice(0, selectionStart || 0);
+    const digitsBeforeCursor = rawBeforeCursor.replace(/[^0-9.]/g, '').length;
+    const formatted = formatIndianNumber(value);
+
+    setForm((prev) => ({
+      ...prev,
+      [name]: formatted,
+    }));
+
+    window.requestAnimationFrame(() => {
+      if (!input || document.activeElement !== input) return;
+      let seen = 0;
+      let nextPos = formatted.length;
+      for (let i = 0; i < formatted.length; i += 1) {
+        if (/[0-9.]/.test(formatted[i])) {
+          seen += 1;
+        }
+        if (seen >= digitsBeforeCursor) {
+          nextPos = digitsBeforeCursor === 0 ? 0 : i + 1;
+          break;
+        }
+      }
+      input.setSelectionRange(nextPos, nextPos);
+    });
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -79,8 +109,8 @@ export default function CreateProjectPage() {
         },
         contractorName: form.contractorName,
         contractorContact: form.contractorContact,
-        budgetPlanned: Number(form.budgetPlanned),
-        budgetSpent: Number(form.budgetSpent || 0),
+        budgetPlanned: Number(parseIndianNumberString(form.budgetPlanned) || 0),
+        budgetSpent: Number(parseIndianNumberString(form.budgetSpent) || 0),
         plannedStartDate: form.plannedStartDate,
         plannedEndDate: form.plannedEndDate,
         status: form.status,
@@ -229,12 +259,13 @@ export default function CreateProjectPage() {
             <label className="form-label">Planned Budget (₹) *</label>
             <input
               className="form-input"
-              type="number"
-              min="0"
+              type="text"
+              inputMode="numeric"
               name="budgetPlanned"
+              placeholder="e.g., 2,50,00,000"
               required
               value={form.budgetPlanned}
-              onChange={handleChange}
+              onChange={handleBudgetChange}
             />
           </div>
 
@@ -242,11 +273,12 @@ export default function CreateProjectPage() {
             <label className="form-label">Budget Spent So Far (₹)</label>
             <input
               className="form-input"
-              type="number"
-              min="0"
+              type="text"
+              inputMode="numeric"
               name="budgetSpent"
+              placeholder="0"
               value={form.budgetSpent}
-              onChange={handleChange}
+              onChange={handleBudgetChange}
             />
           </div>
 

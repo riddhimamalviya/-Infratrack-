@@ -1,18 +1,26 @@
 import { useEffect, useState } from 'react';
-import { FileText, Sparkles, Printer } from 'lucide-react';
+import { FileText, Sparkles, Printer, RefreshCw, Trash2 } from 'lucide-react';
 import apiClient, { extractErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import ConfirmDialog from '../components/ConfirmDialog';
 import { formatDate } from '../utils/formatters';
 
 export default function ReportsPage() {
-  const { hasRole } = useAuth();
+  const { user, hasRole } = useAuth();
   const [projects, setProjects] = useState([]);
   const [reports, setReports] = useState([]);
   const [selectedReport, setSelectedReport] = useState(null);
+  const [reportToDelete, setReportToDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+
+  const [insightsProjectId, setInsightsProjectId] = useState('');
+  const [insightsResult, setInsightsResult] = useState(null);
+  const [loadingInsights, setLoadingInsights] = useState(false);
 
   const [form, setForm] = useState({
     projectId: '',
@@ -35,6 +43,9 @@ export default function ReportsPage() {
       if (projList.length > 0 && !form.projectId) {
         setForm((p) => ({ ...p, projectId: projList[0]._id }));
       }
+      if (projList.length > 0 && !insightsProjectId) {
+        setInsightsProjectId(projList[0]._id);
+      }
       if (repList.length > 0 && !selectedReport) {
         setSelectedReport(repList[0]);
       }
@@ -49,6 +60,13 @@ export default function ReportsPage() {
     loadReports();
   }, []);
 
+  const canDeleteReport = (rep) => {
+    if (!rep || !user) return false;
+    if (user.role === 'Admin') return true;
+    const ownerId = rep.generatedBy?._id || rep.generatedBy;
+    return Boolean(ownerId && String(ownerId) === String(user._id));
+  };
+
   const handleGenerate = async (e) => {
     e.preventDefault();
     setGenerating(true);
@@ -59,11 +77,71 @@ export default function ReportsPage() {
       setSuccessMsg(`Report generated (${res.data.report.generationEngine}).`);
       setSelectedReport(res.data.report);
       setForm((p) => ({ ...p, title: '' }));
-      loadReports();
+      await loadReports();
+      window.dispatchEvent(new Event('infratrack:alerts-updated'));
     } catch (err) {
       setError(extractErrorMessage(err, 'Failed to generate report.'));
     } finally {
       setGenerating(false);
+    }
+  };
+
+  const handleRegenerate = async () => {
+    if (!selectedReport?._id) return;
+    setRegenerating(true);
+    setError('');
+    setSuccessMsg('');
+    try {
+      const res = await apiClient.post(`/reports/${selectedReport._id}/regenerate`);
+      setSelectedReport(res.data.report);
+      setReports((prev) =>
+        prev.map((r) => (r._id === res.data.report._id ? res.data.report : r))
+      );
+      setSuccessMsg(`Report regenerated (${res.data.report.generationEngine}).`);
+      window.dispatchEvent(new Event('infratrack:alerts-updated'));
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Failed to regenerate report.'));
+    } finally {
+      setRegenerating(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!reportToDelete?._id || deleting) return;
+    const targetId = reportToDelete._id;
+    setDeleting(true);
+    setError('');
+    setSuccessMsg('');
+    try {
+      await apiClient.delete(`/reports/${targetId}`);
+      const remaining = reports.filter((r) => r._id !== targetId);
+      setReports(remaining);
+      if (selectedReport?._id === targetId) {
+        setSelectedReport(remaining[0] || null);
+      }
+      setReportToDelete(null);
+      setSuccessMsg('Report deleted successfully.');
+    } catch (err) {
+      setReportToDelete(null);
+      setError(extractErrorMessage(err, 'Failed to delete report.'));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleGenerateInsights = async () => {
+    if (!insightsProjectId) return;
+    setLoadingInsights(true);
+    setError('');
+    try {
+      const res = await apiClient.post('/predictions/insights', {
+        projectId: insightsProjectId,
+      });
+      setInsightsResult(res.data);
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Failed to generate AI project insights.'));
+    } finally {
+      setLoadingInsights(false);
     }
   };
 
@@ -167,7 +245,7 @@ export default function ReportsPage() {
         </div>
       )}
 
-      <div className="grid-2">
+      <div className="grid-2" style={{ marginBottom: 22 }}>
         <div className="card">
           <div className="card-header">
             <h3 className="card-title">Saved Reports ({reports.length})</h3>
@@ -179,10 +257,17 @@ export default function ReportsPage() {
           ) : (
             <div style={{ display: 'grid', gap: 10 }}>
               {reports.map((rep) => (
-                <button
+                <div
                   key={rep._id}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => setSelectedReport(rep)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedReport(rep);
+                    }
+                  }}
                   style={{
                     textAlign: 'left',
                     padding: 14,
@@ -195,18 +280,50 @@ export default function ReportsPage() {
                     cursor: 'pointer',
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'flex-start',
+                      gap: 8,
+                    }}
+                  >
                     <strong style={{ fontSize: '0.9rem', color: '#0f172a' }}>
                       <FileText size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
                       {rep.title}
                     </strong>
-                    <span className="badge badge-neutral">{rep.generationEngine}</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                      <span className="badge badge-neutral">{rep.generationEngine}</span>
+                      {canDeleteReport(rep) && (
+                        <button
+                          type="button"
+                          title="Delete report"
+                          aria-label={`Delete ${rep.title}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setReportToDelete(rep);
+                          }}
+                          style={{
+                            border: '1px solid #fecaca',
+                            background: '#fef2f2',
+                            color: '#dc2626',
+                            borderRadius: 6,
+                            padding: '4px 6px',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                          }}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: 4 }}>
                     {rep.project?.projectCode} &bull; {rep.reportType} &bull;{' '}
                     {formatDate(rep.createdAt)}
                   </div>
-                </button>
+                </div>
               ))}
             </div>
           )}
@@ -215,6 +332,35 @@ export default function ReportsPage() {
         <div className="card">
           <div className="card-header">
             <h3 className="card-title">Report Reader</h3>
+            {selectedReport && (
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {hasRole('Admin', 'Project Manager', 'Site Engineer') && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={regenerating}
+                    onClick={handleRegenerate}
+                  >
+                    <RefreshCw size={14} />
+                    {regenerating ? 'Regenerating...' : 'Regenerate AI Report'}
+                  </button>
+                )}
+                {canDeleteReport(selectedReport) && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{
+                      background: '#fef2f2',
+                      color: '#dc2626',
+                      border: '1px solid #fecaca',
+                    }}
+                    onClick={() => setReportToDelete(selectedReport)}
+                  >
+                    <Trash2 size={14} /> Delete
+                  </button>
+                )}
+              </div>
+            )}
           </div>
           {!selectedReport ? (
             <div className="empty-state">Select a report from the list to preview.</div>
@@ -286,6 +432,131 @@ export default function ReportsPage() {
           )}
         </div>
       </div>
+
+      {/* AI Insights Section inside Reports & AI Insights */}
+      <div className="card">
+        <div className="card-header">
+          <div>
+            <h3 className="card-title">AI Project Insights</h3>
+            <p style={{ margin: '4px 0 0', fontSize: '0.82rem', color: '#64748b' }}>
+              Analyze project performance trends, potential risks, ML delay-risk results, and actionable mitigations.
+            </p>
+          </div>
+          {insightsResult?.insights?.engine && (
+            <span className="badge badge-neutral">{insightsResult.insights.engine}</span>
+          )}
+        </div>
+
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 12,
+            alignItems: 'flex-end',
+            marginBottom: insightsResult ? 18 : 0,
+          }}
+        >
+          <div className="form-group" style={{ flex: 1, minWidth: 240, margin: 0 }}>
+            <label className="form-label">Select Project for AI Insights</label>
+            <select
+              className="form-select"
+              value={insightsProjectId}
+              onChange={(e) => setInsightsProjectId(e.target.value)}
+            >
+              <option value="">Select project</option>
+              {projects.map((p) => (
+                <option key={p._id} value={p._id}>
+                  {p.projectCode} — {p.title} ({p.overallProgress}% done)
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={loadingInsights || !insightsProjectId}
+            onClick={handleGenerateInsights}
+          >
+            <Sparkles size={15} />
+            {loadingInsights ? 'Analyzing Project...' : 'Generate AI Insights'}
+          </button>
+        </div>
+
+        {insightsResult?.insights && (
+          <div style={{ display: 'grid', gap: 14 }}>
+            <div
+              style={{
+                background: '#f8fafc',
+                borderRadius: 10,
+                padding: 14,
+                borderLeft: '4px solid #2563eb',
+              }}
+            >
+              <strong style={{ display: 'block', marginBottom: 6 }}>Project Insight Summary</strong>
+              <p style={{ margin: 0, fontSize: '0.88rem', color: '#334155', lineHeight: 1.6 }}>
+                {insightsResult.insights.summary}
+              </p>
+            </div>
+
+            <div style={{ background: '#f8fafc', borderRadius: 10, padding: 14 }}>
+              <strong style={{ display: 'block', marginBottom: 6 }}>Performance Trends</strong>
+              <p style={{ margin: 0, fontSize: '0.88rem', color: '#334155', lineHeight: 1.6 }}>
+                {insightsResult.insights.performanceTrends}
+              </p>
+            </div>
+
+            <div style={{ background: '#f8fafc', borderRadius: 10, padding: 14 }}>
+              <strong style={{ display: 'block', marginBottom: 6 }}>
+                ML Delay-Risk Prediction Explanation
+              </strong>
+              <p style={{ margin: 0, fontSize: '0.88rem', color: '#334155', lineHeight: 1.6 }}>
+                {insightsResult.insights.mlPredictionExplanation}
+              </p>
+            </div>
+
+            <div className="grid-2">
+              <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 10, padding: 14 }}>
+                <strong style={{ display: 'block', marginBottom: 8 }}>Potential Risks &amp; Factors</strong>
+                <ul style={{ margin: 0, paddingLeft: 18, fontSize: '0.86rem', color: '#334155', display: 'grid', gap: 6 }}>
+                  {(insightsResult.insights.potentialRisks || []).map((r, i) => (
+                    <li key={`risk-${i}`}>{r}</li>
+                  ))}
+                  {(insightsResult.insights.contributingFactorsExplained || []).map((f, i) => (
+                    <li key={`fac-${i}`}>{f}</li>
+                  ))}
+                </ul>
+              </div>
+
+              <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: 14 }}>
+                <strong style={{ display: 'block', marginBottom: 8 }}>
+                  Mitigation Strategies &amp; Recommendations
+                </strong>
+                <ul style={{ margin: 0, paddingLeft: 18, fontSize: '0.86rem', color: '#334155', display: 'grid', gap: 6 }}>
+                  {(insightsResult.insights.mitigationStrategies || []).map((m, i) => (
+                    <li key={`mit-${i}`}>{m}</li>
+                  ))}
+                  {(insightsResult.insights.recommendations || []).map((rec, i) => (
+                    <li key={`rec-${i}`}>{rec}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <ConfirmDialog
+        open={Boolean(reportToDelete)}
+        title="Delete Report"
+        message={`Are you sure you want to delete "${reportToDelete?.title || 'this report'}"? This action cannot be undone.`}
+        cancelLabel="Cancel"
+        confirmLabel={deleting ? 'Deleting...' : 'Yes, Delete'}
+        onCancel={() => {
+          if (!deleting) setReportToDelete(null);
+        }}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }

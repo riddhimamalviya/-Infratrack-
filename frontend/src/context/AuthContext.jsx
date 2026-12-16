@@ -62,6 +62,17 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
   };
 
+  const updateUser = (nextUser, nextToken) => {
+    setUser(nextUser);
+    if (nextUser) {
+      localStorage.setItem('infratrack_user', JSON.stringify(nextUser));
+    }
+    if (nextToken) {
+      localStorage.setItem('infratrack_token', nextToken);
+      setToken(nextToken);
+    }
+  };
+
   const hasRole = (...roles) => Boolean(user && roles.includes(user.role));
 
   return (
@@ -74,6 +85,7 @@ export const AuthProvider = ({ children }) => {
         login,
         register,
         logout,
+        updateUser,
         hasRole,
       }}
     >

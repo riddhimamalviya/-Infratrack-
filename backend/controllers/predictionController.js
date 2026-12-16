@@ -1,6 +1,9 @@
 
 const Prediction = require('../models/Prediction');
 const Project = require('../models/Project');
+const Activity = require('../models/Activity');
+const ProgressUpdate = require('../models/ProgressUpdate');
+const Evidence = require('../models/Evidence');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 
@@ -12,10 +15,29 @@ const {
 
 const {
   generatePredictionExplanation,
+  generateProjectAiInsights,
   isGeminiConfigured,
 } = require('../services/geminiService');
 
-const { createAndDispatchAlert } = require('../services/notificationService');
+const {
+  triggerHighDelayRiskAlert,
+} = require('../services/notificationService');
+
+const hasProjectAccess = (project, user) => {
+  if (user.role === 'Admin') return true;
+  if (user.role === 'Public Viewer') return Boolean(project.isPublic);
+  const userId = String(user._id);
+  const createdById = project.createdBy?._id || project.createdBy;
+  const managerId = project.manager?._id || project.manager;
+  const isAssigned = (project.assignedEngineers || []).some(
+    (eng) => String(eng?._id || eng) === userId
+  );
+  return (
+    String(createdById || '') === userId ||
+    String(managerId || '') === userId ||
+    isAssigned
+  );
+};
 
 // Convert ML contributing factors into the format required by MongoDB
 const normalizeContributingFactors = (factors = []) => {
@@ -110,11 +132,16 @@ const triggerPrediction = asyncHandler(async (req, res) => {
   // Request prediction from Python FastAPI ML service
   const mlResult = await requestDelayPrediction(project);
 
+  const recentUpdates = await ProgressUpdate.find({ project: project._id })
+    .sort({ updateDate: -1 })
+    .limit(6);
+
   // Generate AI explanation using Gemini or fallback
   const { explanation, engine } = await generatePredictionExplanation({
     project,
     predictionData: mlResult,
     activities: mlResult.activities || [],
+    recentUpdates,
   });
 
   // Save prediction in MongoDB
@@ -141,19 +168,11 @@ const triggerPrediction = asyncHandler(async (req, res) => {
     predictedAt: new Date(),
   });
 
-  // Send alert for high-risk predictions
-  if (['High', 'Critical'].includes(prediction.riskLevel)) {
-    await createAndDispatchAlert({
-      project,
-      alertType: 'Delay Risk',
-      severity:
-        prediction.riskLevel === 'Critical' ? 'Critical' : 'High',
-      title: `${prediction.riskLevel} Delay Risk (${prediction.delayRiskScore}/100) — ${project.title}`,
-      message: `Projected ${prediction.predictedDelayDays} days delay (${prediction.source}). ${explanation.slice(0, 180)}`,
-      targetRoles: ['Admin', 'Project Manager'],
-      recipientUser: project.manager,
-      sendWhatsapp: prediction.riskLevel === 'Critical',
-    });
+  // Create persistent in-app notification when ML predicts delay risk
+  try {
+    await triggerHighDelayRiskAlert({ project, prediction });
+  } catch (alertErr) {
+    console.warn('[Alert] Delay risk notification error:', alertErr.message);
   }
 
   const populated = await Prediction.findById(prediction._id)
@@ -213,9 +232,71 @@ const storeExternalPrediction = asyncHandler(async (req, res) => {
     requestedBy: req.user?._id || null,
   });
 
+  try {
+    await triggerHighDelayRiskAlert({ project, prediction });
+  } catch (alertErr) {
+    console.warn('[Alert] External prediction notification error:', alertErr.message);
+  }
+
   res.status(201).json({
     success: true,
     prediction,
+  });
+});
+
+// Generate Gemini AI project insights (using actual MongoDB project & ML data)
+const generateProjectInsights = asyncHandler(async (req, res) => {
+  const projectId = req.body?.projectId || req.query?.projectId;
+  if (!projectId) {
+    throw new ApiError(400, 'projectId is required.');
+  }
+
+  const project = await Project.findById(projectId);
+  if (!project) {
+    throw new ApiError(404, 'Project not found.');
+  }
+
+  if (!hasProjectAccess(project, req.user)) {
+    throw new ApiError(403, 'Access denied to insights for this project.');
+  }
+
+  const [activities, recentUpdates, latestPrediction, totalEvidence, verifiedEvidence, pendingEvidence] =
+    await Promise.all([
+      Activity.find({ project: project._id }).sort({ sequenceOrder: 1, createdAt: 1 }),
+      ProgressUpdate.find({ project: project._id }).sort({ updateDate: -1 }).limit(8),
+      Prediction.findOne({ project: project._id }).sort({ predictedAt: -1 }),
+      Evidence.countDocuments({ project: project._id }),
+      Evidence.countDocuments({ project: project._id, verificationStatus: 'Approved' }),
+      Evidence.countDocuments({ project: project._id, verificationStatus: 'Pending' }),
+    ]);
+
+  const insights = await generateProjectAiInsights({
+    project,
+    activities,
+    recentUpdates,
+    latestPrediction,
+    evidenceStats: {
+      total: totalEvidence,
+      verified: verifiedEvidence,
+      pending: pendingEvidence,
+    },
+  });
+
+  res.json({
+    success: true,
+    geminiConfigured: isGeminiConfigured(),
+    project: {
+      _id: project._id,
+      projectCode: project.projectCode,
+      title: project.title,
+      sector: project.sector,
+      status: project.status,
+      overallProgress: project.overallProgress,
+      plannedProgress: project.plannedProgress,
+      scheduleDeviationDays: project.scheduleDeviationDays,
+    },
+    latestPrediction,
+    insights,
   });
 });
 
@@ -238,5 +319,6 @@ module.exports = {
   getPredictions,
   triggerPrediction,
   storeExternalPrediction,
+  generateProjectInsights,
   getMlIntegrationInfo,
 };

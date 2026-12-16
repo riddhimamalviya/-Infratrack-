@@ -11,7 +11,13 @@ const {
 } = require('../services/deviationService');
 const {
   triggerDeviationAlertIfNeeded,
+  triggerProjectDelayAlertIfNeeded,
   triggerCompletionAlertIfNeeded,
+  triggerApproachingMilestoneAlerts,
+  triggerOverdueMilestoneAlerts,
+  triggerApproachingDeadlineAlertIfNeeded,
+  triggerProgressUpdateAlertIfNeeded,
+  triggerProjectCompletionAlertIfNeeded,
 } = require('../services/notificationService');
 
 
@@ -145,10 +151,31 @@ const createProgressUpdate = asyncHandler(async (req, res) => {
   await activity.save();
 
   const updatedProject = await recalculateProjectMetrics(project._id);
-  await Promise.all([
-    triggerDeviationAlertIfNeeded({ project: updatedProject, activity }),
-    triggerCompletionAlertIfNeeded({ project: updatedProject, activity }),
-  ]);
+  try {
+    const projectActivities = await Activity.find({ project: project._id });
+    await Promise.allSettled([
+      triggerDeviationAlertIfNeeded({ project: updatedProject, activity }),
+      triggerProjectDelayAlertIfNeeded({ project: updatedProject }),
+      triggerCompletionAlertIfNeeded({ project: updatedProject, activity }),
+      triggerApproachingMilestoneAlerts({
+        project: updatedProject,
+        activities: projectActivities,
+      }),
+      triggerOverdueMilestoneAlerts({
+        project: updatedProject,
+        activities: projectActivities,
+      }),
+      triggerApproachingDeadlineAlertIfNeeded({ project: updatedProject }),
+      triggerProgressUpdateAlertIfNeeded({
+        project: updatedProject,
+        activity,
+        progressUpdate,
+      }),
+      triggerProjectCompletionAlertIfNeeded({ project: updatedProject }),
+    ]);
+  } catch (notifyErr) {
+    console.warn('[Notification] Progress update alert dispatch error:', notifyErr.message);
+  }
 
   const populated = await ProgressUpdate.findById(progressUpdate._id)
     .populate('project', 'title projectCode overallProgress status scheduleDeviationDays')

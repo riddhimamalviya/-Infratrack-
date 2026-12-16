@@ -8,6 +8,12 @@ const Alert = require('../models/Alert');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 const { recalculateProjectMetrics } = require('../services/deviationService');
+const {
+  triggerProjectDelayAlertIfNeeded,
+  triggerProjectStatusAlertIfNeeded,
+  triggerApproachingDeadlineAlertIfNeeded,
+  triggerProjectCompletionAlertIfNeeded,
+} = require('../services/notificationService');
 
 // Remove sensitive information before sending project data to Public Viewers.
 const sanitizeProjectForViewer = (projectDoc) => {
@@ -246,6 +252,8 @@ const updateProject = asyncHandler(async (req, res) => {
     'tags',
   ];
 
+  const previousStatus = project.status;
+
   for (const field of updatableFields) {
     if (req.body[field] !== undefined) {
       project[field] = req.body[field];
@@ -255,6 +263,17 @@ const updateProject = asyncHandler(async (req, res) => {
   await project.save();
 
   const recalculated = await recalculateProjectMetrics(project._id);
+
+  try {
+    await Promise.allSettled([
+      triggerProjectDelayAlertIfNeeded({ project: recalculated }),
+      triggerProjectStatusAlertIfNeeded({ project: recalculated, previousStatus }),
+      triggerApproachingDeadlineAlertIfNeeded({ project: recalculated }),
+      triggerProjectCompletionAlertIfNeeded({ project: recalculated }),
+    ]);
+  } catch (notifyErr) {
+    console.warn('[Notification] Project update alert dispatch error:', notifyErr.message);
+  }
 
   const populated = await Project.findById(recalculated._id)
     .populate('manager', 'name email role')

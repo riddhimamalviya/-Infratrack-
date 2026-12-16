@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { extractErrorMessage } from '../api/client';
+import PasswordStrengthField from '../components/PasswordStrengthField';
+import { evaluatePasswordStrength } from '../utils/passwordStrength';
 
 const DEMO_ACCOUNTS = [
   { label: 'Admin', email: 'admin@infratrack.io', pass: 'Admin@123' },
@@ -43,6 +45,17 @@ export default function AuthPage({ initialMode = 'login' }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+
+    if (mode !== 'login') {
+      const strength = evaluatePasswordStrength(form.password);
+      if (!strength.isStrong) {
+        setError(
+          `Password is too weak. Please include ${strength.missing.join(', ')}.`
+        );
+        return;
+      }
+    }
+
     setSubmitting(true);
 
     try {
@@ -98,7 +111,7 @@ export default function AuthPage({ initialMode = 'login' }) {
           <p className="auth-hero-description">
             Monitor highway corridors, metro viaducts, and municipal utilities
             in real time with ML delay risk scoring, AI-generated summaries,
-            and automated WhatsApp/SMS site alerts.
+            and automated in-app project alerts.
           </p>
 
           <div className="auth-feature-grid">
@@ -110,8 +123,8 @@ export default function AuthPage({ initialMode = 'login' }) {
 
             <div className="auth-feature-card">
               <BellRing size={21} />
-              <strong>Field Alerting</strong>
-              <span>Automated WhatsApp &amp; SMS triggers</span>
+              <strong>Project Alerting</strong>
+              <span>Automated delay &amp; milestone alerts</span>
             </div>
           </div>
         </div>
@@ -170,21 +183,17 @@ export default function AuthPage({ initialMode = 'login' }) {
             </div>
 
             <div className="auth-field">
-              <label htmlFor="auth-password">Password</label>
-              <div className="auth-input-wrap">
-                <LockKeyhole size={18} />
-                <input
-                  id="auth-password"
-                  className="auth-input"
-                  type="password"
-                  name="password"
-                  required
-                  minLength={6}
-                  placeholder="Minimum 6 characters"
-                  value={form.password}
-                  onChange={handleChange}
-                />
-              </div>
+              <PasswordStrengthField
+                id="auth-password"
+                name="password"
+                label="Password"
+                value={form.password}
+                onChange={handleChange}
+                placeholder={isLogin ? 'Enter your password' : 'Minimum 8 characters'}
+                showStrength={!isLogin}
+                withIcon={true}
+                inputClassName="auth-input"
+              />
             </div>
 
             {!isLogin && (

@@ -673,19 +673,13 @@ const seedDemoData = async ({ force = false } = {}) => {
       targetRoles: ['Admin', 'Project Manager'],
       recipientUser: pmUser._id,
       status: 'Unread',
-      notificationChannels: { inApp: true, whatsapp: true, sms: false },
+      notificationChannels: { inApp: true },
       deliveryLog: [
         {
           channel: 'inApp',
           status: 'delivered',
           recipient: 'Admin, Project Manager',
           sidOrDetail: 'Seeded alert',
-        },
-        {
-          channel: 'whatsapp',
-          status: 'not-sent-unconfigured',
-          recipient: pmUser.phone,
-          sidOrDetail: 'Twilio not configured in demo seed',
         },
       ],
     },
@@ -700,7 +694,7 @@ const seedDemoData = async ({ force = false } = {}) => {
       targetRoles: ['Project Manager'],
       recipientUser: pmUser._id,
       status: 'Unread',
-      notificationChannels: { inApp: true, whatsapp: false, sms: false },
+      notificationChannels: { inApp: true },
       deliveryLog: [
         {
           channel: 'inApp',
@@ -723,7 +717,7 @@ const seedDemoData = async ({ force = false } = {}) => {
       status: 'Acknowledged',
       acknowledgedBy: engineerUser._id,
       acknowledgedAt: daysFromNow(-1),
-      notificationChannels: { inApp: true, whatsapp: false, sms: false },
+      notificationChannels: { inApp: true },
       deliveryLog: [
         {
           channel: 'inApp',

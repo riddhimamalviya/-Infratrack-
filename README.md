@@ -1,6 +1,6 @@
 # InfraTrack — Infrastructure Project Progress Tracking System
 
-InfraTrack is a full-stack web application built for monitoring public and private infrastructure projects. It manages planned and actual project activities, computes schedule deviations, visualizes progress with interactive charts, supports geotagged site evidence uploads and manager approvals, integrates with an external Python FastAPI ML delay-risk service, generates AI-assisted status reports via Gemini, dispatches alerts via Twilio/WhatsApp, and provides a restricted Public Transparency Dashboard.
+InfraTrack is a full-stack web application built for monitoring public and private infrastructure projects. It manages planned and actual project activities, computes schedule deviations, visualizes progress with interactive charts, supports geotagged site evidence uploads and manager approvals, integrates with an external Python FastAPI ML delay-risk service, generates AI-assisted status reports via Gemini, provides persistent in-app alerts and notifications, and offers a restricted Public Transparency Dashboard.
 
 ---
 
@@ -11,7 +11,7 @@ InfraTrack is a full-stack web application built for monitoring public and priva
 | **Frontend** | React.js (v18), Vite, HTML5, CSS3, JavaScript, React Router v6, Axios, Chart.js (`react-chartjs-2`), Lucide Icons |
 | **Backend** | Node.js, Express.js (MVC architecture), REST APIs, JWT (`jsonwebtoken`), `bcryptjs`, `multer`, `helmet`, `cors`, `express-rate-limit` |
 | **Database** | MongoDB, Mongoose ODM (8 schemas with ObjectId relationships, validation, timestamps, and indexes) |
-| **External Integrations** | Cloudinary (evidence image hosting), Google Gemini API (narratives & reports), Twilio (WhatsApp/SMS alerts), External Python FastAPI ML service (delay-risk prediction interface) |
+| **External Integrations** | Cloudinary (evidence image hosting), Google Gemini API (narratives, insights & reports), External Python FastAPI ML service (delay-risk prediction interface) |
 
 ---
 
@@ -93,16 +93,9 @@ CLOUDINARY_API_KEY=
 CLOUDINARY_API_SECRET=
 CLOUDINARY_FOLDER=infratrack/evidence
 
-# Google Gemini API (Explanations & Reports)
+# Google Gemini API (Explanations, Insights & Reports)
 GEMINI_API_KEY=
 GEMINI_MODEL=gemini-2.5-flash
-
-# Twilio / WhatsApp Notifications
-TWILIO_ACCOUNT_SID=
-TWILIO_AUTH_TOKEN=
-TWILIO_WHATSAPP_FROM=whatsapp:+14155238886
-TWILIO_SMS_FROM=
-TWILIO_DEFAULT_ALERT_TO=
 
 # External Python FastAPI ML Microservice
 ML_SERVICE_URL=http://127.0.0.1:8000
@@ -193,9 +186,13 @@ npm run seed -- --force  # resets and re-seeds demo data
 - `POST /api/predictions/external` — Direct endpoint for the ML service to push predictions into MongoDB (`Admin`, `Project Manager`)
 - `GET /api/reports` — List saved reports
 - `POST /api/reports/generate` — Generate report via Gemini API (or structured template fallback when key missing)
-- `GET /api/alerts` — List alerts (filtered to public projects for `Public Viewer`)
-- `POST /api/alerts` — Create & dispatch alert (in-app + optional Twilio WhatsApp/SMS) (`Admin`, `Project Manager`)
-- `PATCH /api/alerts/:id/status` — Mark alert `Acknowledged` or `Resolved`
+- `POST /api/reports/:id/regenerate` — Regenerate saved report narrative
+- `DELETE /api/reports/:id` — Delete report (report owner or `Admin`)
+- `GET /api/alerts` — List in-app notifications (filtered to public projects for `Public Viewer`)
+- `GET /api/alerts/summary` — Unread notification count and recent notifications for navbar bell
+- `POST /api/alerts` — Create & dispatch in-app alert (`Admin`, `Project Manager`)
+- `PATCH /api/alerts/:id/status` — Mark notification `Acknowledged` (Read) or `Resolved`
+- `PATCH /api/alerts/mark-all-read` — Mark all accessible unread notifications as read
 
 ### Restricted Public Transparency Portal (No Login Required)
 - `GET /api/public/dashboard` — Sanitized public projects (`isPublic: true`), milestones, `Approved` evidence, and public digest reports
@@ -221,11 +218,6 @@ The ML service must be running and properly configured for live delay-risk predi
 2. Set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` in `backend/.env`.
 3. When left blank, uploaded images are stored locally in `backend/uploads/` and served at `/uploads/<filename>`.
 
-### D. Twilio (WhatsApp & SMS Alerts)
-1. Create a Twilio account and enable the Twilio WhatsApp Sandbox (or verified SMS number).
-2. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM`, and `TWILIO_SMS_FROM` in `backend/.env`.
-3. When unconfigured, alerts are saved in MongoDB and delivery logs honestly record `not-sent-unconfigured`.
-
 ---
 
 ## 9. Known Limitations
@@ -234,4 +226,3 @@ The ML service must be running and properly configured for live delay-risk predi
 - **Machine Learning:** Live delay-risk predictions require the ML service and its trained model to be available.
 - **AI Reports:** Gemini-generated reports require a valid API key.
 - **Cloud Storage:** Cloud-based evidence storage requires Cloudinary credentials.
-- **Notifications:** WhatsApp and SMS delivery require valid Twilio configuration.

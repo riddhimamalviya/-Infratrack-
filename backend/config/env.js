@@ -41,13 +41,6 @@ const env = {
     apiKey: process.env.GEMINI_API_KEY || '',
     model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
   },
-  twilio: {
-    accountSid: process.env.TWILIO_ACCOUNT_SID || '',
-    authToken: process.env.TWILIO_AUTH_TOKEN || '',
-    whatsappFrom: process.env.TWILIO_WHATSAPP_FROM || 'whatsapp:+14155238886',
-    smsFrom: process.env.TWILIO_SMS_FROM || '',
-    defaultAlertTo: process.env.TWILIO_DEFAULT_ALERT_TO || '',
-  },
   mlService: {
     url: (process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000').replace(/\/$/, ''),
     apiKey: process.env.ML_SERVICE_API_KEY || '',

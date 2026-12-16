@@ -7,7 +7,7 @@ import apiClient, { extractErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import StatusBadge from '../components/StatusBadge';
 import ProgressBar from '../components/ProgressBar';
-import { formatCurrency, formatDate } from '../utils/formatters';
+import { formatCurrency, formatDate, formatIndianCurrency } from '../utils/formatters';
 
 export default function ProjectDetailsPage() {
   const { id } = useParams();
@@ -111,7 +111,10 @@ export default function ProjectDetailsPage() {
           <div>
             <div className="kpi-label">Budget Utilization</div>
             <div className="kpi-value">{formatCurrency(project.budgetSpent)}</div>
-            <div className="kpi-hint">of {formatCurrency(project.budgetPlanned)} planned</div>
+            <div className="kpi-hint">
+              {formatIndianCurrency(project.budgetSpent)} of{' '}
+              {formatIndianCurrency(project.budgetPlanned)} planned
+            </div>
           </div>
         </div>
         <div className="kpi-card">

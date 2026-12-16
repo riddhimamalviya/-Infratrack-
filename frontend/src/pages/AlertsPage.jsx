@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react';
-import { Bell, CheckCircle2, Plus } from 'lucide-react';
+import { Bell, CheckCheck, CheckCircle2, Plus } from 'lucide-react';
 import apiClient, { extractErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import StatusBadge from '../components/StatusBadge';
-import { formatDate } from '../utils/formatters';
+import { formatDateTime } from '../utils/formatters';
 
 export default function AlertsPage() {
   const { hasRole } = useAuth();
   const [projects, setProjects] = useState([]);
   const [alerts, setAlerts] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [filters, setFilters] = useState({ status: 'All', severity: 'All' });
   const [loading, setLoading] = useState(true);
+  const [markingAll, setMarkingAll] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -21,10 +23,11 @@ export default function AlertsPage() {
     severity: 'Warning',
     title: '',
     message: '',
-    sendWhatsapp: false,
-    sendSms: false,
-    recipientPhone: '',
   });
+
+  const notifyNavbar = () => {
+    window.dispatchEvent(new Event('infratrack:alerts-updated'));
+  };
 
   const loadAlerts = async () => {
     setLoading(true);
@@ -36,6 +39,7 @@ export default function AlertsPage() {
       const projList = projRes.data.projects || [];
       setProjects(projList);
       setAlerts(alertRes.data.alerts || []);
+      setUnreadCount(alertRes.data.unreadCount || 0);
       if (projList.length > 0 && !form.projectId) {
         setForm((p) => ({ ...p, projectId: projList[0]._id }));
       }
@@ -51,11 +55,29 @@ export default function AlertsPage() {
   }, [filters.status, filters.severity]);
 
   const handleStatusChange = async (id, status) => {
+    setError('');
     try {
       await apiClient.patch(`/alerts/${id}/status`, { status });
-      loadAlerts();
+      await loadAlerts();
+      notifyNavbar();
     } catch (err) {
-      setError(extractErrorMessage(err, 'Failed to update alert status.'));
+      setError(extractErrorMessage(err, 'Failed to update notification status.'));
+    }
+  };
+
+  const handleMarkAllAsRead = async () => {
+    setMarkingAll(true);
+    setError('');
+    setSuccessMsg('');
+    try {
+      await apiClient.patch('/alerts/mark-all-read');
+      setSuccessMsg('All unread notifications marked as read.');
+      await loadAlerts();
+      notifyNavbar();
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Failed to mark notifications as read.'));
+    } finally {
+      setMarkingAll(false);
     }
   };
 
@@ -64,17 +86,12 @@ export default function AlertsPage() {
     setError('');
     setSuccessMsg('');
     try {
-      const res = await apiClient.post('/alerts', form);
-      const externalLogs = (res.data.alert.deliveryLog || []).filter(
-        (d) => d.channel !== 'inApp'
-      );
-      const extStatusText = externalLogs.length
-        ? externalLogs.map((d) => `${d.channel}: ${d.status}`).join(', ')
-        : 'in-app only';
-      setSuccessMsg(`Alert saved (${extStatusText}).`);
+      await apiClient.post('/alerts', form);
+      setSuccessMsg('In-app notification created successfully.');
       setShowCreate(false);
       setForm((p) => ({ ...p, title: '', message: '' }));
-      loadAlerts();
+      await loadAlerts();
+      notifyNavbar();
     } catch (err) {
       setError(extractErrorMessage(err, 'Failed to create alert.'));
     }
@@ -86,19 +103,32 @@ export default function AlertsPage() {
         <div>
           <h1 className="page-title">Alerts &amp; Notifications</h1>
           <p className="page-subtitle">
-            Receive timely notifications about project delays, important milestones, progress updates, and completion.
+            Monitor in-app notifications for project delays, overdue milestones, approaching deadlines, ML risks, and AI reports.
           </p>
         </div>
-        {hasRole('Admin', 'Project Manager') && (
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => setShowCreate((v) => !v)}
-          >
-            <Plus size={16} />
-            {showCreate ? 'Close Form' : 'Dispatch Alert'}
-          </button>
-        )}
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          {unreadCount > 0 && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={markingAll}
+              onClick={handleMarkAllAsRead}
+            >
+              <CheckCheck size={16} />
+              {markingAll ? 'Marking Read...' : `Mark All as Read (${unreadCount})`}
+            </button>
+          )}
+          {hasRole('Admin', 'Project Manager') && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setShowCreate((v) => !v)}
+            >
+              <Plus size={16} />
+              {showCreate ? 'Close Form' : 'Dispatch Alert'}
+            </button>
+          )}
+        </div>
       </div>
 
       {error && <div className="alert-banner error">{error}</div>}
@@ -106,9 +136,9 @@ export default function AlertsPage() {
 
       {showCreate && (
         <div className="card" style={{ marginBottom: 20 }}>
-          <h3 className="card-title" style={{ marginBottom: 14 }}>
-            Create &amp; Dispatch Stakeholder Alert
-          </h3>
+          <div className="card-header" style={{ marginBottom: 14 }}>
+            <h3 className="card-title">Create &amp; Dispatch Stakeholder Notification</h3>
+          </div>
           <form onSubmit={handleCreate} className="form-grid">
             <div className="form-group">
               <label className="form-label">Project *</label>
@@ -141,7 +171,7 @@ export default function AlertsPage() {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Alert Type</label>
+              <label className="form-label">Notification Type</label>
               <select
                 className="form-select"
                 value={form.alertType}
@@ -150,24 +180,20 @@ export default function AlertsPage() {
                 <option value="System">System</option>
                 <option value="Schedule Deviation">Schedule Deviation</option>
                 <option value="Delay Risk">Delay Risk</option>
+                <option value="Deadline Approaching">Deadline Approaching</option>
+                <option value="Progress Update">Progress Update</option>
                 <option value="Activity Completed">Activity Completed</option>
                 <option value="Milestone Reached">Milestone Reached</option>
+                <option value="Milestone Approaching">Milestone Approaching</option>
+                <option value="Milestone Missed">Milestone Missed</option>
+                <option value="Project Completed">Project Completed</option>
+                <option value="Report Available">Report Available</option>
                 <option value="Budget Overrun">Budget Overrun</option>
               </select>
             </div>
 
             <div className="form-group">
-              <label className="form-label">Recipient Phone (E.164, optional)</label>
-              <input
-                className="form-input"
-                placeholder="+919876543210"
-                value={form.recipientPhone}
-                onChange={(e) => setForm((p) => ({ ...p, recipientPhone: e.target.value }))}
-              />
-            </div>
-
-            <div className="form-group full">
-              <label className="form-label">Alert Title *</label>
+              <label className="form-label">Notification Title *</label>
               <input
                 className="form-input"
                 required
@@ -177,7 +203,7 @@ export default function AlertsPage() {
             </div>
 
             <div className="form-group full">
-              <label className="form-label">Message *</label>
+              <label className="form-label">Description / Message *</label>
               <textarea
                 className="form-textarea"
                 rows={2}
@@ -187,28 +213,12 @@ export default function AlertsPage() {
               />
             </div>
 
-            <div className="form-group full" style={{ flexDirection: 'row', gap: 18 }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <input
-                  type="checkbox"
-                  checked={form.sendWhatsapp}
-                  onChange={(e) => setForm((p) => ({ ...p, sendWhatsapp: e.target.checked }))}
-                />
-                Send WhatsApp via Twilio
-              </label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <input
-                  type="checkbox"
-                  checked={form.sendSms}
-                  onChange={(e) => setForm((p) => ({ ...p, sendSms: e.target.checked }))}
-                />
-                Send SMS via Twilio
-              </label>
-            </div>
-
-            <div className="form-group full" style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+            <div
+              className="form-group full"
+              style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}
+            >
               <button type="submit" className="btn btn-primary">
-                <Bell size={15} /> Create Alert
+                <Bell size={15} /> Create Notification
               </button>
             </div>
           </form>
@@ -223,7 +233,7 @@ export default function AlertsPage() {
         >
           <option value="All">All Statuses</option>
           <option value="Unread">Unread</option>
-          <option value="Acknowledged">Acknowledged</option>
+          <option value="Acknowledged">Read / Acknowledged</option>
           <option value="Resolved">Resolved</option>
         </select>
 
@@ -242,16 +252,16 @@ export default function AlertsPage() {
 
       <div className="card">
         {loading ? (
-          <div className="loading-box">Loading alerts...</div>
+          <div className="loading-box">Loading notifications...</div>
         ) : alerts.length === 0 ? (
-          <div className="empty-state">No alerts matched your filters.</div>
+          <div className="empty-state">No notifications matched your filters.</div>
         ) : (
           <div style={{ display: 'grid', gap: 12 }}>
             {alerts.map((a) => (
               <div
                 key={a._id}
                 style={{
-                  border: '1px solid #e2e8f0',
+                  border: a.status === 'Unread' ? '1px solid #bfdbfe' : '1px solid #e2e8f0',
                   borderRadius: 12,
                   padding: 16,
                   background: a.status === 'Unread' ? '#fff' : '#f8fafc',
@@ -290,28 +300,27 @@ export default function AlertsPage() {
                   }}
                 >
                   <div>
-                    Project: <strong>{a.project?.projectCode}</strong> &bull; {formatDate(a.createdAt)}
-                    {a.deliveryLog?.length > 0 && (
-                      <span>
-                        {' '}
-                        &bull; Channels:{' '}
-                        {a.deliveryLog.map((d) => `${d.channel} (${d.status})`).join(', ')}
-                      </span>
-                    )}
+                    Project:{' '}
+                    <strong>
+                      {a.project?.title
+                        ? `${a.project.title} (${a.project.projectCode})`
+                        : a.project?.projectCode || '—'}
+                    </strong>{' '}
+                    &bull; {formatDateTime(a.createdAt)}
                   </div>
 
-                  {hasRole('Admin', 'Project Manager', 'Site Engineer') && (
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      {a.status === 'Unread' && (
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          onClick={() => handleStatusChange(a._id, 'Acknowledged')}
-                        >
-                          Acknowledge
-                        </button>
-                      )}
-                      {a.status !== 'Resolved' && (
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {a.status === 'Unread' && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => handleStatusChange(a._id, 'Acknowledged')}
+                      >
+                        Mark as Read
+                      </button>
+                    )}
+                    {hasRole('Admin', 'Project Manager', 'Site Engineer') &&
+                      a.status !== 'Resolved' && (
                         <button
                           type="button"
                           className="btn btn-success btn-sm"
@@ -320,8 +329,7 @@ export default function AlertsPage() {
                           <CheckCircle2 size={14} /> Resolve
                         </button>
                       )}
-                    </div>
-                  )}
+                  </div>
                 </div>
               </div>
             ))}

@@ -2,7 +2,11 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Save, Trash2 } from 'lucide-react';
 import apiClient, { extractErrorMessage } from '../api/client';
-import { toInputDate } from '../utils/formatters';
+import {
+  formatIndianNumber,
+  parseIndianNumberString,
+  toInputDate,
+} from '../utils/formatters';
 
 export default function EditProjectPage() {
   const { id } = useParams();
@@ -28,8 +32,8 @@ export default function EditProjectPage() {
           address: p.location?.address || '',
           contractorName: p.contractorName || '',
           contractorContact: p.contractorContact || '',
-          budgetPlanned: p.budgetPlanned || 0,
-          budgetSpent: p.budgetSpent || 0,
+          budgetPlanned: formatIndianNumber(p.budgetPlanned ?? 0),
+          budgetSpent: formatIndianNumber(p.budgetSpent ?? 0),
           plannedStartDate: toInputDate(p.plannedStartDate),
           plannedEndDate: toInputDate(p.plannedEndDate),
           status: p.status || 'Planned',
@@ -50,6 +54,35 @@ export default function EditProjectPage() {
       ...prev,
       [name]: type === 'checkbox' ? checked : value,
     }));
+  };
+
+  const handleBudgetChange = (e) => {
+    const input = e.target;
+    const { name, value, selectionStart } = input;
+    const rawBeforeCursor = value.slice(0, selectionStart || 0);
+    const digitsBeforeCursor = rawBeforeCursor.replace(/[^0-9.]/g, '').length;
+    const formatted = formatIndianNumber(value);
+
+    setForm((prev) => ({
+      ...prev,
+      [name]: formatted,
+    }));
+
+    window.requestAnimationFrame(() => {
+      if (!input || document.activeElement !== input) return;
+      let seen = 0;
+      let nextPos = formatted.length;
+      for (let i = 0; i < formatted.length; i += 1) {
+        if (/[0-9.]/.test(formatted[i])) {
+          seen += 1;
+        }
+        if (seen >= digitsBeforeCursor) {
+          nextPos = digitsBeforeCursor === 0 ? 0 : i + 1;
+          break;
+        }
+      }
+      input.setSelectionRange(nextPos, nextPos);
+    });
   };
 
   const handleSubmit = async (e) => {
@@ -77,8 +110,8 @@ export default function EditProjectPage() {
         },
         contractorName: form.contractorName,
         contractorContact: form.contractorContact,
-        budgetPlanned: Number(form.budgetPlanned),
-        budgetSpent: Number(form.budgetSpent),
+        budgetPlanned: Number(parseIndianNumberString(form.budgetPlanned) || 0),
+        budgetSpent: Number(parseIndianNumberString(form.budgetSpent) || 0),
         plannedStartDate: form.plannedStartDate,
         plannedEndDate: form.plannedEndDate,
         status: form.status,
@@ -215,11 +248,12 @@ export default function EditProjectPage() {
             <label className="form-label">Planned Budget (₹)</label>
             <input
               className="form-input"
-              type="number"
+              type="text"
+              inputMode="numeric"
               name="budgetPlanned"
               required
               value={form.budgetPlanned}
-              onChange={handleChange}
+              onChange={handleBudgetChange}
             />
           </div>
 
@@ -227,10 +261,11 @@ export default function EditProjectPage() {
             <label className="form-label">Budget Spent (₹)</label>
             <input
               className="form-input"
-              type="number"
+              type="text"
+              inputMode="numeric"
               name="budgetSpent"
               value={form.budgetSpent}
-              onChange={handleChange}
+              onChange={handleBudgetChange}
             />
           </div>
 

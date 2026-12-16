@@ -12,7 +12,6 @@ const publicRoutes = require('./publicRoutes');
 const { getDbStatus } = require('../config/db');
 const { isCloudinaryConfigured } = require('../services/cloudinaryService');
 const { isGeminiConfigured } = require('../services/geminiService');
-const { isTwilioConfigured } = require('../services/notificationService');
 const env = require('../config/env');
 
 const router = express.Router();
@@ -28,7 +27,6 @@ router.get('/health', (_req, res) => {
     integrations: {
       cloudinary: isCloudinaryConfigured() ? 'configured' : 'local-fallback',
       gemini: isGeminiConfigured() ? 'configured' : 'not-configured',
-      twilio: isTwilioConfigured() ? 'configured' : 'not-configured',
       mlServiceUrl: env.mlService.url,
     },
   });

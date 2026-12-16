@@ -13,7 +13,12 @@ const {
 
 const {
   triggerDeviationAlertIfNeeded,
+  triggerProjectDelayAlertIfNeeded,
   triggerCompletionAlertIfNeeded,
+  triggerApproachingMilestoneAlerts,
+  triggerOverdueMilestoneAlerts,
+  triggerApproachingDeadlineAlertIfNeeded,
+  triggerProjectCompletionAlertIfNeeded,
 } = require('../services/notificationService');
 
 
@@ -207,16 +212,38 @@ const updateActivity = asyncHandler(async (req, res) => {
 
   const updatedProject = await recalculateProjectMetrics(activity.project);
 
-  await Promise.all([
-    triggerDeviationAlertIfNeeded({
-      project: updatedProject,
-      activity,
-    }),
-    triggerCompletionAlertIfNeeded({
-      project: updatedProject,
-      activity,
-    }),
-  ]);
+  try {
+    const projectActivities = await Activity.find({ project: activity.project });
+    await Promise.allSettled([
+      triggerDeviationAlertIfNeeded({
+        project: updatedProject,
+        activity,
+      }),
+      triggerProjectDelayAlertIfNeeded({
+        project: updatedProject,
+      }),
+      triggerCompletionAlertIfNeeded({
+        project: updatedProject,
+        activity,
+      }),
+      triggerApproachingMilestoneAlerts({
+        project: updatedProject,
+        activities: projectActivities,
+      }),
+      triggerOverdueMilestoneAlerts({
+        project: updatedProject,
+        activities: projectActivities,
+      }),
+      triggerApproachingDeadlineAlertIfNeeded({
+        project: updatedProject,
+      }),
+      triggerProjectCompletionAlertIfNeeded({
+        project: updatedProject,
+      }),
+    ]);
+  } catch (notifyErr) {
+    console.warn('[Notification] Activity update alert dispatch error:', notifyErr.message);
+  }
 
   const populated = await Activity.findById(activity._id)
     .populate('project', 'title projectCode')
