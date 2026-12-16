@@ -33,7 +33,7 @@ services:
       - key: JWT_EXPIRES_IN
         value: 7d
       - key: AUTO_SEED_EMPTY_DB
-        value: "true"
+        value: "false"
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL
