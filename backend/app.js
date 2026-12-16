@@ -10,14 +10,20 @@ const { notFound, errorHandler } = require('./middleware/errorMiddleware');
 
 const app = express();
 
+// Trust the first reverse proxy (Render/Vercel/Nginx) for accurate client IP & HTTPS protocol
+app.set('trust proxy', 1);
+
 const LOCALHOST_VITE_REGEX = /^http:\/\/(localhost|127\.0\.0\.1):517\d$/;
+
+const normalizeOrigin = (origin) => String(origin || '').trim().replace(/\/+$/, '');
 
 const corsOptions = {
   origin: (origin, callback) => {
+    const cleanOrigin = normalizeOrigin(origin);
     if (
       !origin ||
-      env.clientUrls.includes(origin) ||
-      (env.nodeEnv !== 'production' && LOCALHOST_VITE_REGEX.test(origin))
+      env.clientUrls.includes(cleanOrigin) ||
+      (env.nodeEnv !== 'production' && LOCALHOST_VITE_REGEX.test(cleanOrigin))
     ) {
       return callback(null, true);
     }

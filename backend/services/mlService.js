@@ -51,8 +51,9 @@ const getMlContractSpec = () => ({
 
 const checkMlServiceHealth = async () => {
   try {
+    const healthTimeoutMs = Math.min(Math.max(env.mlService.timeoutMs || 15000, 5000), 15000);
     const res = await axios.get(`${env.mlService.url}/health`, {
-      timeout: 2500,
+      timeout: healthTimeoutMs,
       headers: env.mlService.apiKey ? { 'x-api-key': env.mlService.apiKey } : {},
     });
     return {

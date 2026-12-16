@@ -13,16 +13,17 @@ const connectDB = async () => {
 
   try {
     const conn = await mongoose.connect(env.mongoUri, {
-      serverSelectionTimeoutMS: 5000,
+      serverSelectionTimeoutMS: 10000,
     });
     dbMode = 'mongodb';
+    const portSuffix = conn.connection.port ? `:${conn.connection.port}` : '';
     console.log(
-      `[DB] Connected to permanent MongoDB (${conn.connection.host}:${conn.connection.port}/${conn.connection.name})`
+      `[DB] Connected to MongoDB (${conn.connection.host}${portSuffix}/${conn.connection.name})`
     );
     return conn;
   } catch (primaryError) {
     console.error(
-      `[DB] Permanent MongoDB connection failed for MONGO_URI (${primaryError.message}). Ensure the MongoDB Windows service is running and MONGO_URI in backend/.env is valid.`
+      `[DB] MongoDB connection failed for MONGO_URI (${primaryError.message}). Ensure MongoDB / MongoDB Atlas is reachable and MONGO_URI is valid.`
     );
     throw primaryError;
   }
